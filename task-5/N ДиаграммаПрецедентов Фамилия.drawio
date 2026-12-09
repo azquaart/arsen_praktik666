@@ -1,0 +1,89 @@
+<?xml version='1.0' encoding='utf-8'?>
+<mxfile host="app.diagrams.net">
+  <diagram name="Прецеденты Тропы">
+    <mxGraphModel page="1" pageWidth="780" pageHeight="750">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="boundary" value="Тропа" style="fillColor=none;strokeColor=#24684d;verticalAlign=top;spacingTop=7;fontStyle=1;fontSize=17;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="218" y="75" width="530" height="652" />
+        </mxCell>
+        <mxCell id="guest" value="Гость" style="shape=umlActor;verticalLabelPosition=bottom;verticalAlign=top;html=0;strokeColor=#1b2b24;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="66" y="111" width="42" height="56" />
+        </mxCell>
+        <mxCell id="customer" value="Покупатель" style="shape=umlActor;verticalLabelPosition=bottom;verticalAlign=top;html=0;strokeColor=#1b2b24;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="66" y="261" width="42" height="56" />
+        </mxCell>
+        <mxCell id="manager" value="Менеджер" style="shape=umlActor;verticalLabelPosition=bottom;verticalAlign=top;html=0;strokeColor=#1b2b24;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="66" y="463" width="42" height="56" />
+        </mxCell>
+        <mxCell id="admin" value="Администратор" style="shape=umlActor;verticalLabelPosition=bottom;verticalAlign=top;html=0;strokeColor=#1b2b24;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="66" y="636" width="42" height="56" />
+        </mxCell>
+        <mxCell id="catalog" value="Просмотреть каталог" style="ellipse;whiteSpace=wrap;fillColor=#e5f1ea;strokeColor=#24684d;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="389" y="120" width="208" height="38" />
+        </mxCell>
+        <mxCell id="login" value="Войти по логину" style="ellipse;whiteSpace=wrap;fillColor=#e5f1ea;strokeColor=#24684d;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="389" y="209" width="208" height="38" />
+        </mxCell>
+        <mxCell id="search" value="Искать и фильтровать товары" style="ellipse;whiteSpace=wrap;fillColor=#e5f1ea;strokeColor=#24684d;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="389" y="256" width="208" height="38" />
+        </mxCell>
+        <mxCell id="cart" value="Собрать корзину" style="ellipse;whiteSpace=wrap;fillColor=#e5f1ea;strokeColor=#24684d;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="389" y="303" width="208" height="38" />
+        </mxCell>
+        <mxCell id="checkout" value="Подтвердить заказ" style="ellipse;whiteSpace=wrap;fillColor=#e5f1ea;strokeColor=#24684d;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="389" y="350" width="208" height="38" />
+        </mxCell>
+        <mxCell id="orders" value="Просмотреть заказ и сумму" style="ellipse;whiteSpace=wrap;fillColor=#e5f1ea;strokeColor=#24684d;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="389" y="436" width="208" height="38" />
+        </mxCell>
+        <mxCell id="create" value="Оформить заказ для клиента" style="ellipse;whiteSpace=wrap;fillColor=#e5f1ea;strokeColor=#24684d;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="389" y="485" width="208" height="38" />
+        </mxCell>
+        <mxCell id="delete" value="Удалить заказ" style="ellipse;whiteSpace=wrap;fillColor=#e5f1ea;strokeColor=#24684d;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="389" y="534" width="208" height="38" />
+        </mxCell>
+        <mxCell id="date" value="Изменить дату заказа" style="ellipse;whiteSpace=wrap;fillColor=#e5f1ea;strokeColor=#24684d;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="389" y="612" width="208" height="38" />
+        </mxCell>
+        <mxCell id="line" value="Удалить позицию заказа" style="ellipse;whiteSpace=wrap;fillColor=#e5f1ea;strokeColor=#24684d;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry as="geometry" x="389" y="661" width="208" height="38" />
+        </mxCell>
+        <mxCell id="guest-catalog" source="guest" target="catalog" edge="1" parent="1" style="endArrow=none;strokeColor=#52675a;entryX=0;entryY=0.5;exitX=1;exitY=0.5;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="customer-login" source="customer" target="login" edge="1" parent="1" style="endArrow=none;strokeColor=#52675a;entryX=0;entryY=0.5;exitX=1;exitY=0.5;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="customer-search" source="customer" target="search" edge="1" parent="1" style="endArrow=none;strokeColor=#52675a;entryX=0;entryY=0.5;exitX=1;exitY=0.5;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="customer-cart" source="customer" target="cart" edge="1" parent="1" style="endArrow=none;strokeColor=#52675a;entryX=0;entryY=0.5;exitX=1;exitY=0.5;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="customer-checkout" source="customer" target="checkout" edge="1" parent="1" style="endArrow=none;strokeColor=#52675a;entryX=0;entryY=0.5;exitX=1;exitY=0.5;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="manager-orders" source="manager" target="orders" edge="1" parent="1" style="endArrow=none;strokeColor=#52675a;entryX=0;entryY=0.5;exitX=1;exitY=0.5;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="manager-create" source="manager" target="create" edge="1" parent="1" style="endArrow=none;strokeColor=#52675a;entryX=0;entryY=0.5;exitX=1;exitY=0.5;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="manager-delete" source="manager" target="delete" edge="1" parent="1" style="endArrow=none;strokeColor=#52675a;entryX=0;entryY=0.5;exitX=1;exitY=0.5;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="admin-date" source="admin" target="date" edge="1" parent="1" style="endArrow=none;strokeColor=#52675a;entryX=0;entryY=0.5;exitX=1;exitY=0.5;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="admin-line" source="admin" target="line" edge="1" parent="1" style="endArrow=none;strokeColor=#52675a;entryX=0;entryY=0.5;exitX=1;exitY=0.5;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+        <mxCell id="admin-manager" source="admin" target="manager" edge="1" parent="1" style="endArrow=block;endFill=0;strokeColor=#24684d;">
+          <mxGeometry as="geometry" relative="1" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
