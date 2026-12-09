@@ -15,6 +15,8 @@ from PIL import Image, ImageOps, ImageTk
 APP_HOME = Path(sys.executable if getattr(sys, 'frozen', False) else __file__).resolve().parent
 ASSETS = APP_HOME / 'assets'
 TRAINING_DATE = date(2027, 6, 1)
+ADMIN = 'Администратор'
+STAFF = (ADMIN, 'Менеджер')
 
 WHITE = '#FFFFFF'
 PALE_GREEN = '#E5F1EA'
@@ -102,13 +104,16 @@ class CartItem:
     quantity: int
 
 
-def place_order(database: Path, customer_id: int, cart: dict[int, CartItem]) -> int:
+def place_order(database: Path, customer_id: int, cart: dict[int, CartItem],
+                operator_id: int | None = None) -> int:
     if not cart:
         raise ValueError('Добавьте в заказ хотя бы одну позицию.')
     with closing(connect(database, 'rw')) as connection, connection:
         connection.execute('PRAGMA foreign_keys = ON')
         # Остаток проверяется и изменяется в одной транзакции с сохранением заказа.
         connection.execute('BEGIN IMMEDIATE')
+        if operator_id is not None and operator_id != customer_id:
+            require_role(connection, operator_id, STAFF)
         prices = {product.product_id: product.price_kopecks for product in query_catalog(connection)}
         order = connection.execute(
             'INSERT INTO orders (order_date, customer_id) VALUES (?, ?)',
@@ -129,6 +134,41 @@ def place_order(database: Path, customer_id: int, cart: dict[int, CartItem]) -> 
                 (order, stock_id, item.quantity, prices[item.product.product_id]),
             )
         return order
+
+
+def require_role(connection: sqlite3.Connection, user_id: int, allowed: tuple[str, ...]) -> None:
+    record = connection.execute(
+        'SELECT roles.name FROM users JOIN roles USING (role_id) WHERE user_id = ?', (user_id,),
+    ).fetchone()
+    if not record or record[0] not in allowed:
+        raise ValueError('У этой учётной записи нет доступа к операции.')
+
+
+def update_order(database: Path, user_id: int, number: int,
+                 *, line_id: int | None = None, new_date: str | None = None) -> None:
+    with closing(connect(database, 'rw')) as connection, connection:
+        connection.execute('PRAGMA foreign_keys = ON')
+        connection.execute('BEGIN IMMEDIATE')
+        require_role(connection, user_id, (ADMIN,) if line_id is not None or new_date else STAFF)
+        if not connection.execute('SELECT 1 FROM orders WHERE order_number = ?', (number,)).fetchone():
+            raise ValueError('Заказ уже удалён. Обновите список.')
+        if new_date:
+            connection.execute('UPDATE orders SET order_date = ? WHERE order_number = ?', (new_date, number))
+            return
+        lines = connection.execute(
+            'SELECT stock_item_id, quantity FROM order_items '
+            'WHERE order_number = ? AND (? IS NULL OR order_item_id = ?)', (number, line_id, line_id),
+        ).fetchall()
+        if line_id is not None and not lines:
+            raise ValueError('Позиция уже удалена. Обновите список.')
+        connection.executemany(
+            'UPDATE stock_items SET available_quantity = available_quantity + ? WHERE stock_item_id = ?',
+            [(quantity, stock_id) for stock_id, quantity in lines],
+        )
+        if line_id is None:
+            connection.execute('DELETE FROM orders WHERE order_number = ?', (number,))
+        else:
+            connection.execute('DELETE FROM order_items WHERE order_item_id = ?', (line_id,))
 
 
 def currency(kopecks: int) -> str:
@@ -157,6 +197,8 @@ class Catalog(tk.Tk):
         self.images = {}
         self.cards = []
         self.user_id = None
+        self.role = None
+        self.customer = None
         self.cart: dict[int, CartItem] = {}
         self.database = APP_HOME / 'database.sqlite'
         if not self.database.is_file():
@@ -190,6 +232,8 @@ class Catalog(tk.Tk):
                      textvariable=self.sort, state='readonly', width=22).pack(side='left')
         self.cart_button = ttk.Button(self.filters, text='Корзина', command=self.show_cart)
         self.cart_button.pack(side='right')
+        self.orders_button = ttk.Button(self.filters, text='Заказы', command=self.show_orders)
+        self.customer_label = ttk.Label(self, background=WHITE, foreground=GREEN, padding=(24, 0, 0, 8))
 
         container = tk.Frame(self, background=WHITE)
         container.pack(fill='both', expand=True, padx=(24, 18), pady=(0, 16))
@@ -235,11 +279,15 @@ class Catalog(tk.Tk):
             if self.cart and not messagebox.askyesno('Выход', 'Очистить корзину и выйти?', parent=self):
                 return
             self.user_id = None
+            self.role = None
+            self.customer = None
             self.cart.clear()
             self.update_cart_count()
             self.login_button.configure(text='Войти')
             self.account_name.configure(text='')
             self.filters.pack_forget()
+            self.orders_button.pack_forget()
+            self.customer_label.pack_forget()
             self.search.set('')
             self.category.set('Все категории')
             self.sort.set('По умолчанию')
@@ -250,7 +298,8 @@ class Catalog(tk.Tk):
         try:
             with closing(connect(self.database)) as connection:
                 account = connection.execute(
-                    'SELECT user_id, last_name, first_name, middle_name FROM users WHERE login = ?',
+                    'SELECT user_id, roles.name, last_name, first_name, middle_name '
+                    'FROM users JOIN roles USING (role_id) WHERE login = ?',
                     (login.strip(),),
                 ).fetchone()
         except sqlite3.Error as error:
@@ -259,11 +308,165 @@ class Catalog(tk.Tk):
         if account is None:
             messagebox.showwarning('Логин не найден', 'Проверьте логин и попробуйте войти снова.', parent=self)
             return
-        self.user_id, *name = account
+        self.user_id, self.role, *name = account
         self.account_name.configure(text=' '.join(name))
         self.login_button.configure(text='Выйти')
         self.filters.pack(fill='x', before=self.canvas.master)
+        if self.role in STAFF:
+            self.orders_button.pack(side='right', padx=(0, 8))
         self.render_catalog()
+
+    def show_orders(self) -> None:
+        window = self.dialog('Тропа — Заказы')
+        window.minsize(730, 460)
+        orders = ttk.Treeview(window, columns=('number', 'date', 'customer'), show='headings',
+                              selectmode='browse', height=6)
+        lines = ttk.Treeview(window, columns=('model', 'maker', 'variant', 'quantity', 'price'),
+                             show='headings', selectmode='browse', height=6)
+        for table, headings in (
+            (orders, [('number', 'Заказ', 75), ('date', 'Дата', 115), ('customer', 'Клиент', 430)]),
+            (lines, [('model', 'Модель', 210), ('maker', 'Производитель', 150),
+                     ('variant', 'Исполнение', 100), ('quantity', 'Кол-во', 60), ('price', 'Цена за шт.', 100)]),
+        ):
+            for key, title, width in headings:
+                table.heading(key, text=title)
+                table.column(key, width=width)
+            table.pack(fill='both', expand=True, pady=(0, 8))
+        total = ttk.Label(window)
+        total.pack(anchor='e', pady=(0, 8))
+
+        def display_lines(_event=None) -> None:
+            lines.delete(*lines.get_children())
+            total.configure(text='')
+            if not orders.selection():
+                return
+            try:
+                with closing(connect(self.database)) as connection:
+                    detail = connection.execute(
+                        'SELECT order_item_id, products.name, manufacturers.name, variants.name, '
+                        'quantity, unit_price_kopecks FROM order_items '
+                        'JOIN stock_items USING (stock_item_id) JOIN products USING (product_id) '
+                        'JOIN manufacturers USING (manufacturer_id) JOIN variants USING (variant_id) '
+                        'WHERE order_number = ? ORDER BY order_item_id', (orders.selection()[0],),
+                    ).fetchall()
+            except sqlite3.Error as error:
+                messagebox.showerror('Ошибка чтения заказов', str(error), parent=window)
+                return
+            for line, model, maker, variant, quantity, price in detail:
+                lines.insert('', 'end', iid=str(line), values=(model, maker, variant, quantity, currency(price)))
+            total.configure(text=f'Итого: {currency(sum(row[4] * row[5] for row in detail))}')
+
+        def refresh_orders(selected=None) -> None:
+            try:
+                with closing(connect(self.database)) as connection:
+                    require_role(connection, self.user_id, STAFF)
+                    headers = connection.execute(
+                        'SELECT order_number, order_date, last_name, first_name, middle_name FROM orders '
+                        'JOIN users ON users.user_id = orders.customer_id '
+                        'ORDER BY order_date DESC, order_number DESC',
+                    ).fetchall()
+            except (ValueError, sqlite3.Error) as error:
+                messagebox.showerror('Ошибка чтения заказов', str(error), parent=window)
+                return
+            orders.delete(*orders.get_children())
+            for number, day, *name in headers:
+                orders.insert('', 'end', iid=str(number),
+                              values=(number, date.fromisoformat(day).strftime('%d.%m.%Y'), ' '.join(name)))
+            if selected and orders.exists(selected):
+                orders.selection_set(selected)
+            display_lines()
+
+        def mutate(action: str) -> None:
+            if not orders.selection():
+                messagebox.showinfo('Заказы', 'Выберите заказ в списке.', parent=window)
+                return
+            selected = orders.selection()[0]
+            changes = {}
+            if action == 'date':
+                value = simpledialog.askstring('Дата заказа', 'Введите дату в формате ГГГГ-ММ-ДД.',
+                                               parent=window)
+                if value is None:
+                    return
+                try:
+                    changes['new_date'] = date.fromisoformat(value.strip()).isoformat()
+                except ValueError:
+                    messagebox.showwarning('Неверная дата', 'Введите существующую дату в формате ГГГГ-ММ-ДД.',
+                                           parent=window)
+                    return
+            else:
+                if action == 'line':
+                    if not lines.selection():
+                        messagebox.showinfo('Состав заказа', 'Выберите позицию заказа.', parent=window)
+                        return
+                    changes['line_id'] = int(lines.selection()[0])
+                target = 'позицию' if action == 'line' else 'заказ'
+                if not messagebox.askyesno('Подтверждение', f'Удалить {target} и вернуть товар в остаток?',
+                                          parent=window):
+                    return
+            try:
+                update_order(self.database, self.user_id, int(selected), **changes)
+                self.products = load_catalog(self.database)
+                self.render_catalog()
+            except (ValueError, sqlite3.Error) as error:
+                messagebox.showerror('Ошибка изменения заказа', str(error), parent=window)
+            refresh_orders(selected)
+
+        controls = ttk.Frame(window)
+        controls.pack(fill='x')
+        ttk.Button(controls, text='Назад', command=window.destroy).pack(side='left')
+        ttk.Button(controls, text='Новый заказ', command=lambda: self.choose_customer(window)).pack(side='left', padx=6)
+        ttk.Button(controls, text='Удалить заказ', command=lambda: mutate('order')).pack(side='left')
+        if self.role == ADMIN:
+            ttk.Button(controls, text='Изменить дату', command=lambda: mutate('date')).pack(side='left', padx=6)
+            ttk.Button(controls, text='Удалить позицию', command=lambda: mutate('line')).pack(side='left')
+        orders.bind('<<TreeviewSelect>>', display_lines)
+        refresh_orders()
+
+    def choose_customer(self, orders_window: tk.Toplevel) -> None:
+        try:
+            with closing(connect(self.database)) as connection:
+                customers = connection.execute(
+                    'SELECT user_id, last_name, first_name, middle_name, login FROM users '
+                    'JOIN roles USING (role_id) WHERE roles.name = ? ORDER BY last_name, first_name',
+                    ('Авторизованный пользователь',),
+                ).fetchall()
+        except sqlite3.Error as error:
+            messagebox.showerror('Ошибка чтения клиентов', str(error), parent=orders_window)
+            return
+        chooser = tk.Toplevel(orders_window, padx=16, pady=14)
+        chooser.title('Выбор клиента')
+        chooser.transient(orders_window)
+        chooser.grab_set()
+        chooser.protocol('WM_DELETE_WINDOW', lambda: cancel())
+        labels = [f'{last} {first} {middle} ({login})' for _, last, first, middle, login in customers]
+        selection = ttk.Combobox(chooser, values=labels, state='readonly', width=48)
+        selection.pack(pady=(0, 10))
+        if customers:
+            selection.current(0)
+
+        def cancel() -> None:
+            chooser.destroy()
+            orders_window.grab_set()
+
+        def select() -> None:
+            index = selection.current()
+            if index < 0:
+                return
+            if self.cart and not messagebox.askyesno('Новый заказ', 'Очистить текущую корзину?', parent=chooser):
+                return
+            self.cart.clear()
+            self.update_cart_count()
+            self.customer = (customers[index][0], labels[index])
+            self.customer_label.configure(text=f'Заказ для клиента: {labels[index]}')
+            self.customer_label.pack(fill='x', before=self.canvas.master)
+            # Поиск в каталоге доступен сразу после выбора клиента.
+            self.search.set('')
+            self.category.set('Все категории')
+            chooser.destroy()
+            orders_window.destroy()
+
+        ttk.Button(chooser, text='К каталогу', command=select).pack(side='right')
+        ttk.Button(chooser, text='Назад', command=cancel).pack(side='right', padx=6)
 
     def update_cart_count(self) -> None:
         self.cart_button.configure(text=f'Корзина ({sum(item.quantity for item in self.cart.values())})')
@@ -351,7 +554,8 @@ class Catalog(tk.Tk):
                 table.insert('', 'end', iid=str(stock_id), values=(
                     item.product.name, item.variant, item.quantity, currency(item.product.price_kopecks)))
             total = sum(item.product.price_kopecks * item.quantity for item in self.cart.values())
-            summary.configure(text=f'Итого: {currency(total)}')
+            customer = f'Клиент: {self.customer[1]}   ' if self.customer else ''
+            summary.configure(text=f'{customer}Итого: {currency(total)}')
             submit.configure(state='normal' if self.cart else 'disabled')
 
         def remove() -> None:
@@ -386,12 +590,16 @@ class Catalog(tk.Tk):
             if not messagebox.askyesno('Подтверждение', 'Оформить заказ и списать товары из остатков?', parent=window):
                 return
             try:
-                order = place_order(self.database, self.user_id, self.cart)
+                customer_id = self.customer[0] if self.customer else self.user_id
+                order = place_order(self.database, customer_id, self.cart, operator_id=self.user_id)
             except (ValueError, sqlite3.Error) as error:
                 messagebox.showerror('Заказ не оформлен', str(error), parent=window)
                 return
             self.cart.clear()
             self.update_cart_count()
+            staff_order = self.customer is not None
+            self.customer = None
+            self.customer_label.pack_forget()
             window.destroy()
             try:
                 self.products = load_catalog(self.database)
@@ -401,6 +609,8 @@ class Catalog(tk.Tk):
                                        f'Заказ № {order} сохранён. Перезапустите приложение.', parent=self)
                 return
             messagebox.showinfo('Заказ оформлен', f'Заказ № {order} сохранён.', parent=self)
+            if staff_order:
+                self.show_orders()
 
         controls = ttk.Frame(window)
         controls.pack(fill='x')
